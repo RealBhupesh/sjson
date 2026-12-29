@@ -63,6 +63,37 @@ func testRaw(t *testing.T, kind int, expect, json, path string, value interface{
 		t.Fatalf("expected '%v', got '%v'", expect, string(json3))
 	}
 }
+func TestOptimisticReplaceInPlaceText(t *testing.T) {
+	options := &Options{Optimistic: true, ReplaceInPlace: true}
+	cases := []struct {
+		name    string
+		value   interface{}
+		want    string
+		inPlace bool
+	}{
+		{"plain", "abc", `{"name":"abc","keep":true}`, true},
+		{"newline", "a\nb", `{"name":"a\nb","keep":true}`, false},
+		{"unicode", "café", `{"name":"café","keep":true}`, false},
+		{"bytes", []byte(`a"b`), `{"name":"a\"b","keep":true}`, false},
+		{"expanded", "\x01\x02\x03", `{"name":"\u0001\u0002\u0003","keep":true}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input := []byte(`{"name":"0123456789","keep":true}`)
+			out, err := SetBytesOptions(input, "name", tc.value, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(out) != tc.want {
+				t.Fatalf("got %q, want %q", out, tc.want)
+			}
+			if inPlace := &out[0] == &input[0]; inPlace != tc.inPlace {
+				t.Fatalf("in-place replacement = %t, want %t", inPlace, tc.inPlace)
+			}
+		})
+	}
+}
+
 func TestBasic(t *testing.T) {
 	testRaw(t, setRaw, `[{"hiw":"planet","hi":"world"}]`, `[{"hi":"world"}]`, "0.hiw", `"planet"`)
 	testRaw(t, setRaw, `[true]`, ``, "0", `true`)
